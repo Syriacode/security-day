@@ -1,0 +1,8 @@
+cache/
+out/
+broadcast/*/31337/
+.env
+.venv/
+.claude/worktrees/
+audit/**/*.log
+audit/**/*.err
