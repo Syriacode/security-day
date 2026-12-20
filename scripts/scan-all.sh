@@ -7,7 +7,7 @@
 # -o pipefail: a pipeline fails if ANY command in it fails (not just the last one).
 set -euo pipefail
 
-REPOS=(smart-contract-security eth-vault multisig-wallet timelock base-sepolia-token upgradeable-stablecoin permit-yield-vault)
+REPOS=(security-day eth-vault multisig-wallet timelock base-sepolia-token upgradeable-stablecoin permit-yield-vault)
 
 # Stop early, with a clear message, if Slither isn't installed in this shell.
 if ! command -v slither >/dev/null 2>&1; then

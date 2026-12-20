@@ -1,0 +1,21 @@
+# Interview questions: security-day
+
+## Q1. Walk me through the crowdfund refund bug and how you fixed it.
+
+Answer: The vulnerable crowdfund refunded everyone in one loop, `refundAll()`, sending ETH to each contributor and requiring every send to succeed. I wrote a `RefundBlocker` contract whose `receive()` always reverts, and Mallory contributed just 0.01 ETH through it. When the goal of 10 ETH was missed, the blocker's revert made the whole transaction revert, so alice's 3 and bob's 4 were undone too. The creator couldn't claim either, so 7.01 ETH was stuck for good, which is why I rated it Critical. The fix is pull instead of push: each contributor calls `claimRefund()` and only touches their own record. It sets their contribution to 0 before sending, so re-entering finds nothing. Now the blocker only blocks itself: alice and bob get their 10 ETH back and 0.01 ETH stays in the contract.
+
+## Q2. What's an unprotected initializer, and why call _disableInitializers() in the constructor?
+
+Answer: Behind a proxy, the constructor can't set up the proxy's storage, so you use an `initialize()` function. If it has no guard, anyone can call it again. In my vulnerable vault, Mallory called `initialize(mallory)`, became owner, and drained 100 ETH with `pay`. The fix is OpenZeppelin's `initializer` modifier, which keeps a counter so a second call reverts with `InvalidInitialization`. The implementation contract is separate from the proxy and has its own empty storage, so I also call `_disableInitializers()` in its constructor. Without it the proxy is still safe, but anyone could initialize the bare implementation, as in the Wormhole bug that earned a $10 million bounty. With OpenZeppelin v5 the damage there is limited, but I don't want to rely on one library detail.
+
+## Q3. What did Slither catch and miss on your two contracts, and what does that tell you about static analysis?
+
+Answer: **TODO (from my notes):** this answer needs my tool-check results, and `audit/tool-check.md` is still blank. Fill in these numbers from it: what Slither said about the refund DoS and at what impact, whether it reported the unguarded `initialize` at all, and what it said about `reentrancy-eth` in `refundAll()`. The lesson I expect to draw, once I've checked it: the tool is fast, free and repeatable, and good as a CI gate against known bad patterns, but its impact labels describe a pattern, not my code, and it can't see a missing guard. So I use it next to tests and manual review and triage every finding.
+
+## Q4. Slither reports a High in your timelock. How do you decide if it's real?
+
+Answer: I don't trust the label; I read the code the finding points at. The report says `arbitrary-send-eth` on `Timelock.execute`, because it sends ETH to a `target` the caller passes in. So I ask who really decides that target. The action `id` is a hash of target, value, data and salt, and only the admin can queue an id, so I check that `execute` only runs what the admin already queued. If that holds, sending to that target is the job of a timelock, not a bug. For each finding I decide real, false positive (and name the check that makes it safe) or accepted. **TODO (from my notes):** my actual verdict on this finding and on `incorrect-equality`, and the deciding line, from the timelock scan, which hasn't run yet.
+
+## Q5. How would you run a security review of a small contract system from start to report?
+
+Answer: First I fix the scope: which contracts, which version, what the system promises. Then I read the code and look for where money or control can be lost, and for each suspected bug I write an attack test that proves it works. Next I run a static analyzer, in my case Slither 0.11.6, and compare it to what I found by hand, noting what it caught and what it missed. I triage every finding as real, false positive or accepted, and I check any automated triage against answers I already know before I trust it. I fix the bugs and flip each attack test to "attack fails", and I add a CI gate on the fixed code. Finally I write the report: scope, method, findings with severity, impact, proof, recommendation and status, plus the limitations, such as no fuzzing and no formal verification.
